@@ -129,9 +129,12 @@ function BookLaboratory() {
   </>
 }
 
-function BookingTable({faculty=false}) {
+function BookingTable({faculty=false,all=false}) {
   const [rows,setRows]=useState([]),[error,setError]=useState('');
-  const load=useCallback(()=>api(faculty?'/api/approvals/pending':'/api/bookings/my').then(r=>setRows(r.data.data)).catch(e=>setError(e.response?.data?.message||'Unable to load bookings')),[faculty]);
+  const load=useCallback(()=>{
+    const endpoint=faculty?'/api/approvals/pending':all?'/api/bookings':'/api/bookings/my';
+    return api(endpoint).then(r=>setRows(r.data.data)).catch(e=>setError(e.response?.data?.message||'Unable to load bookings'));
+  },[faculty,all]);
   useEffect(()=>{load();},[load]);
   const decide=async(id,decision)=>{const remarks=window.prompt(`Remarks for ${decision.toLowerCase()}`)||'';try{await api(`/api/approvals/${id}`,{method:'PATCH',data:{decision,remarks}});load();}catch(e){setError(e.response?.data?.message||'Decision failed');}};
   const cancel=async id=>{if(!window.confirm('Cancel this booking?'))return;try{await api(`/api/bookings/${id}/cancel`,{method:'PATCH',data:{reason:'Cancelled by student'}});load();}catch(e){setError(e.response?.data?.message||'Cancellation failed');}};
@@ -142,7 +145,7 @@ function BookingTable({faculty=false}) {
 }
 
 function AdminList({kind}) {
-  const [rows,setRows]=useState([]),[notice,setNotice]=useState('');
+  const [rows,setRows]=useState([]),[notice,setNotice]=useState(''),[search,setSearch]=useState('');
   useEffect(()=>{api(adminEndpoints[kind]).then(r=>setRows(r.data.data)).catch(e=>setNotice(e.response?.data?.message||'Unable to load records'));},[kind]);
   const title=kind==='departments'?'Departments':kind==='labs'?'Laboratories':kind==='computers'?'Computers':kind==='users'?'Users':kind==='equipment'?'Equipment':'Maintenance';
   const add=async()=>{
@@ -150,16 +153,43 @@ function AdminList({kind}) {
     else if(kind==='labs'){const name=window.prompt('Laboratory name');const code=window.prompt('Laboratory code');const location=window.prompt('Location');const capacity=window.prompt('Capacity','30');if(name&&code&&location&&capacity)try{await api('/api/labs',{method:'POST',data:{labName:name,labCode:code,location,capacity:Number(capacity),departmentId:1,status:'ACTIVE'}});setNotice('Laboratory created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
     else if(kind==='equipment'){const name=window.prompt('Equipment name');const category=window.prompt('Category','Networking');if(name&&category)try{await api('/api/equipment',{method:'POST',data:{equipmentName:name,category}});setNotice('Equipment created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
     else if(kind==='computers'){const labId=window.prompt('Laboratory ID','1');const asset=window.prompt('Asset tag');const number=window.prompt('Computer number');if(labId&&asset&&number)try{await api('/api/computers',{method:'POST',data:{labId:Number(labId),assetTag:asset,computerNumber:number,status:'AVAILABLE'}});setNotice('Computer created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
+    else if(kind==='maintenance'){const computerId=window.prompt('Computer ID','1');const issue=window.prompt('Problem description');if(computerId&&issue)try{await api('/api/maintenance',{method:'POST',data:{computerId:Number(computerId),issueDescription:issue,status:'REPORTED'}});setNotice('Maintenance reported');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Report failed');}}
   };
   const visibleFields=kind==='departments'?['department_name','department_code']:kind==='labs'?['lab_name','lab_code','location','capacity','status']:kind==='computers'?['asset_tag','computer_number','lab_name','operating_system','status']:kind==='users'?['name','email','role','department_name','account_status']:kind==='equipment'?['equipment_name','category','description']:['issue_description','maintenance_status','reported_date','lab_name','asset_tag'];
-  return <><div className="page-heading"><div><h1>{title}</h1><p>Search and manage college resources</p></div>{['departments','labs','computers','equipment'].includes(kind)&&<button className="primary-btn" onClick={add}>Add new</button>}</div>{notice&&<div className="alert alert-info">{notice}</div>}<div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr>{visibleFields.map(f=><th key={f}>{f.replaceAll('_',' ')}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{visibleFields.map(f=><td key={f}>{r[f]??'—'}</td>)}</tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
+  const edit=async(row)=>{
+    if(kind==='departments'){
+      const name=window.prompt('Department name',row.department_name);const code=window.prompt('Department code',row.department_code);
+      if(name&&code)try{await api(`/api/departments/${row.department_id}`,{method:'PUT',data:{departmentName:name,departmentCode:code,description:''}});setNotice('Department updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+    }else if(kind==='labs'){
+      const capacity=window.prompt('Capacity',String(row.capacity));const status=window.prompt('Status: ACTIVE or INACTIVE',row.status);
+      if(capacity&&status)try{await api(`/api/labs/${row.lab_id}`,{method:'PUT',data:{labName:row.lab_name,labCode:row.lab_code,location:row.location,capacity:Number(capacity),description:row.description||'',departmentId:row.department_id,status}});setNotice('Laboratory updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+    }else if(kind==='computers'){
+      const status=window.prompt('Status: AVAILABLE, MAINTENANCE or OUT_OF_SERVICE',row.status);
+      if(status)try{await api(`/api/computers/${row.computer_id}/status`,{method:'PATCH',data:{status}});setNotice('Computer status updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+    }else if(kind==='users'){
+      const status=window.prompt('Account status: ACTIVE or INACTIVE',row.account_status);
+      if(status)try{await api(`/api/users/${row.user_id}/status`,{method:'PATCH',data:{accountStatus:status}});setNotice('Account status updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+    }else if(kind==='equipment'){
+      const name=window.prompt('Equipment name',row.equipment_name);const category=window.prompt('Category',row.category);
+      if(name&&category)try{await api(`/api/equipment/${row.equipment_id}`,{method:'PUT',data:{equipmentName:name,category,description:row.description||''}});setNotice('Equipment updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+    }else if(kind==='maintenance'){
+      const status=window.prompt('Status: REPORTED, IN_PROGRESS, RESOLVED or CLOSED',row.maintenance_status);
+      if(status)try{await api(`/api/maintenance/${row.maintenance_id}`,{method:'PUT',data:{status,remarks:row.remarks||''}});setNotice('Maintenance updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+    }
+  };
+  const filtered=rows.filter(r=>visibleFields.some(f=>String(r[f]??'').toLowerCase().includes(search.toLowerCase())));
+  return <><div className="page-heading"><div><h1>{title}</h1><p>Search and manage college resources</p></div>{['departments','labs','computers','equipment','maintenance'].includes(kind)&&<button className="primary-btn" onClick={add}>{kind==='equipment'?'Add equipment':'Add new'}</button>}</div>{notice&&<div className="alert alert-info">{notice}</div>}<div className="panel table-panel"><div className="table-search"><input className="form-control" placeholder={`Search ${title.toLowerCase()}`} value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?<div className="table-responsive"><table><thead><tr>{visibleFields.map(f=><th key={f}>{f.replaceAll('_',' ')}</th>)}<th>Action</th></tr></thead><tbody>{filtered.map((r,i)=><tr key={i}>{visibleFields.map(f=><td key={f}>{r[f]??'—'}</td>)}<td><button className="table-btn approve" onClick={()=>edit(r)}>{kind==='users'||kind==='computers'||kind==='maintenance'?'Update':'Edit'}</button></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
 }
 
 function SchedulePage() {
   const [rows,setRows]=useState([]);
   useEffect(()=>{Promise.all([api('/api/schedules'),api('/api/labs'),api('/api/time-slots')]).then(([a])=>{setRows(a.data.data);});},[]);
   const add=async()=>{const labId=window.prompt('Laboratory ID','1');const slotId=window.prompt('Time slot ID','1');const date=window.prompt('Date (YYYY-MM-DD)',new Date().toISOString().slice(0,10));if(labId&&slotId&&date)try{await api('/api/schedules',{method:'POST',data:{labId:Number(labId),slotId:Number(slotId),scheduleDate:date, scheduleStatus:'ACTIVE'}});window.location.reload();}catch(e){alert(e.response?.data?.message||'Unable to create schedule');}};
-  return <><div className="page-heading"><div><h1>Schedule Management</h1><p>Plan laboratory sessions and time slots</p></div><button className="primary-btn" onClick={add}>Create schedule</button></div><div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr><th>Laboratory</th><th>Date</th><th>Time slot</th><th>Session time</th><th>Status</th></tr></thead><tbody>{rows.map(r=><tr key={r.schedule_id}><td>{r.lab_name}</td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{String(r.start_time).slice(0,5)}–{String(r.end_time).slice(0,5)}</td><td><span className={`status ${r.schedule_status==='ACTIVE'?'approved':'cancelled'}`}>{r.schedule_status}</span></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
+  const edit=async row=>{
+    const status=window.prompt('Schedule status: ACTIVE or DISABLED',row.schedule_status);
+    if(status)try{await api(`/api/schedules/${row.schedule_id}`,{method:'PUT',data:{labId:row.lab_id,slotId:row.slot_id,scheduleDate:typeof row.schedule_date==='string'?row.schedule_date.slice(0,10):row.schedule_date,scheduleStatus:status}});window.location.reload();}catch(e){alert(e.response?.data?.message||'Unable to update schedule');}
+  };
+  return <><div className="page-heading"><div><h1>Schedule Management</h1><p>Plan laboratory sessions and time slots</p></div><button className="primary-btn" onClick={add}>Create schedule</button></div><div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr><th>Laboratory</th><th>Date</th><th>Time slot</th><th>Session time</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(r=><tr key={r.schedule_id}><td>{r.lab_name}</td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{String(r.start_time).slice(0,5)}–{String(r.end_time).slice(0,5)}</td><td><span className={`status ${r.schedule_status==='ACTIVE'?'approved':'cancelled'}`}>{r.schedule_status}</span></td><td><button className="table-btn approve" onClick={()=>edit(r)}>Edit</button></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
 }
 
 function Reports() {
@@ -178,14 +208,15 @@ function App() {
   if(!user)return <Login onLogin={u=>setUser(u)}/>;
   const menus={
     STUDENT:['Dashboard','Book Laboratory','My Bookings','Booking History','Profile'],
-    FACULTY:['Dashboard','Faculty Approvals','My Bookings','Laboratory Management','Computer Management','Maintenance','Reports and Analytics','Profile'],
+    FACULTY:['Dashboard','Faculty Approvals','My Bookings','Approval History','Laboratory Management','Computer Management','Maintenance','Reports and Analytics','Profile'],
     ADMIN:['Dashboard','Laboratory Management','Computer Management','Schedule Management','Equipment Management','Maintenance','Reports and Analytics','User Management','Department Management','Profile']
   };
   const menuItems=menus[user.role]||menus.STUDENT;
   const render=()=>{
     if(page==='Dashboard')return <Dashboard role={user.role}/>;
     if(page==='Book Laboratory')return <BookLaboratory/>;
-    if(page==='My Bookings'||page==='Booking History')return <BookingTable/>;
+    if(page==='My Bookings'||page==='Booking History')return <BookingTable all={user.role==='FACULTY'} />;
+    if(page==='Approval History')return <BookingTable all/>;
     if(page==='Faculty Approvals')return <BookingTable faculty/>;
     if(page==='Laboratory Management')return <AdminList kind="labs"/>;
     if(page==='Computer Management')return <AdminList kind="computers"/>;

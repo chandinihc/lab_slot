@@ -69,7 +69,7 @@ app.post('/api/auth/register',
     try {
       const { name, email, password, usn, departmentId, phone } = req.body;
       const [existing] = await pool.query(
-        'SELECT user_id FROM `User` WHERE email = ? OR USN = ?', [email, usn]
+        'SELECT user_id FROM `User` WHERE LOWER(email) = LOWER(?) OR USN = ?', [email, usn]
       );
       if (existing.length) return failure(res, 'Email or USN already registered', 409);
       const passwordHash = await bcrypt.hash(password, 12);
@@ -88,7 +88,7 @@ app.post('/api/auth/login',
   validate,
   async (req, res, next) => {
     try {
-      const [rows] = await pool.query('SELECT * FROM `User` WHERE email = ?', [req.body.email]);
+      const [rows] = await pool.query('SELECT * FROM `User` WHERE LOWER(email) = LOWER(?)', [req.body.email]);
       if (!rows.length) return failure(res, 'Invalid email or password', 401);
       const user = rows[0];
       if (user.account_status !== 'ACTIVE') return failure(res, 'Account is inactive', 403);
@@ -362,6 +362,28 @@ app.put('/api/maintenance/:id',auth,roles('ADMIN','FACULTY'),async(req,res,next)
 // Reports
 app.get('/api/reports/dashboard',auth,async(req,res,next)=>{
   try{
+    if(req.user.role==='STUDENT'){
+      const [totalBookings]=await pool.query('SELECT COUNT(*) value FROM Booking WHERE user_id=?',[req.user.userId]);
+      const [pending]=await pool.query(`SELECT COUNT(*) value FROM Booking WHERE user_id=? AND booking_status='PENDING'`,[req.user.userId]);
+      const [approved]=await pool.query(`SELECT COUNT(*) value FROM Booking WHERE user_id=? AND booking_status='APPROVED'`,[req.user.userId]);
+      const [rejected]=await pool.query(`SELECT COUNT(*) value FROM Booking WHERE user_id=? AND booking_status='REJECTED'`,[req.user.userId]);
+      const [status]=await pool.query(`SELECT booking_status name,COUNT(*) value FROM Booking WHERE user_id=? GROUP BY booking_status`,[req.user.userId]);
+      const [recent]=await pool.query(`SELECT b.booking_id,b.booking_status,b.booked_at,l.lab_name,t.slot_name,s.schedule_date
+        FROM Booking b JOIN Lab_Schedule s ON s.schedule_id=b.schedule_id JOIN Laboratory l ON l.lab_id=s.lab_id JOIN Time_Slot t ON t.slot_id=s.slot_id
+        WHERE b.user_id=? ORDER BY b.booked_at DESC LIMIT 5`,[req.user.userId]);
+      return success(res,{totalBookings:totalBookings[0].value,pending:pending[0].value,approved:approved[0].value,rejected:rejected[0].value,status,monthly:[],departmentWise:[],utilization:[],recent});
+    }
+    if(req.user.role==='FACULTY'){
+      const [total]=await pool.query('SELECT COUNT(*) value FROM Booking');
+      const [pending]=await pool.query(`SELECT COUNT(*) value FROM Booking WHERE booking_status='PENDING'`);
+      const [approved]=await pool.query(`SELECT COUNT(*) value FROM Booking WHERE booking_status='APPROVED'`);
+      const [rejected]=await pool.query(`SELECT COUNT(*) value FROM Booking WHERE booking_status='REJECTED'`);
+      const [status]=await pool.query(`SELECT booking_status name,COUNT(*) value FROM Booking GROUP BY booking_status`);
+      const [recent]=await pool.query(`SELECT b.booking_id,b.booking_status,b.booked_at,u.name student_name,l.lab_name
+        FROM Booking b JOIN \`User\` u ON u.user_id=b.user_id JOIN Lab_Schedule s ON s.schedule_id=b.schedule_id JOIN Laboratory l ON l.lab_id=s.lab_id
+        ORDER BY b.booked_at DESC LIMIT 5`);
+      return success(res,{totalBookings:total[0].value,pending:pending[0].value,approved:approved[0].value,rejected:rejected[0].value,status,monthly:[],departmentWise:[],utilization:[],recent});
+    }
     const [[users],[labs],[computers],[bookings],[pending],[approved],[rejected]]=await Promise.all([
       pool.query('SELECT COUNT(*) value FROM `User`'),pool.query('SELECT COUNT(*) value FROM Laboratory'),
       pool.query('SELECT COUNT(*) value FROM Computer'),pool.query('SELECT COUNT(*) value FROM Booking'),

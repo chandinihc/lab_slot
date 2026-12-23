@@ -266,7 +266,10 @@ app.post('/api/bookings',auth,roles('STUDENT'),async(req,res,next)=>{
     if(!schedules.length)throw Object.assign(new Error('Schedule not found'),{statusCode:404});
     const s=schedules[0];
     if(s.lab_status!=='ACTIVE'||s.schedule_status!=='ACTIVE')throw Object.assign(new Error('Inactive laboratory or disabled schedule'),{statusCode:409});
-    if(new Date(`${s.schedule_date.toISOString().slice(0,10)}T${s.start_time}`)<=new Date())throw Object.assign(new Error('Cannot book a past session'),{statusCode:409});
+    const scheduleDate = typeof s.schedule_date === 'string'
+      ? s.schedule_date.slice(0,10)
+      : s.schedule_date.toISOString().slice(0,10);
+    if(new Date(`${scheduleDate}T${s.start_time}`)<=new Date())throw Object.assign(new Error('Cannot book a past session'),{statusCode:409});
     const [dupes]=await conn.query(`SELECT booking_id FROM Booking WHERE user_id=? AND schedule_id=? AND booking_status IN ('PENDING','APPROVED') LIMIT 1`,
       [req.user.userId,req.body.scheduleId]);
     if(dupes.length)throw Object.assign(new Error('Duplicate active booking for this session'),{statusCode:409});
@@ -309,7 +312,10 @@ app.patch('/api/bookings/:id/cancel',auth,roles('STUDENT'),async(req,res,next)=>
       [req.params.id,req.user.userId]);
     if(!rows.length)throw Object.assign(new Error('Booking not found'),{statusCode:404});
     if(!['PENDING','APPROVED'].includes(rows[0].booking_status))throw Object.assign(new Error('Only pending or approved bookings can be cancelled'),{statusCode:409});
-    if(new Date(`${rows[0].schedule_date.toISOString().slice(0,10)}T${rows[0].start_time}`)<=new Date())throw Object.assign(new Error('Cannot cancel after the session starts'),{statusCode:409});
+    const cancelDate = typeof rows[0].schedule_date === 'string'
+      ? rows[0].schedule_date.slice(0,10)
+      : rows[0].schedule_date.toISOString().slice(0,10);
+    if(new Date(`${cancelDate}T${rows[0].start_time}`)<=new Date())throw Object.assign(new Error('Cannot cancel after the session starts'),{statusCode:409});
     await conn.query('UPDATE Booking SET booking_status=\'CANCELLED\',cancellation_reason=? WHERE booking_id=?',[req.body.reason||'Cancelled by student',req.params.id]);
     await conn.commit();success(res,{cancelled:true});
   }catch(error){await conn.rollback();if(error.statusCode)return failure(res,error.message,error.statusCode);next(error);}finally{conn.release();}
@@ -403,7 +409,10 @@ app.get('/api/reports/lab-utilization',auth,roles('ADMIN','FACULTY'),async(_req,
 app.get('/api/reports/department-wise',auth,roles('ADMIN','FACULTY'),async(_req,res,next)=>{try{const [rows]=await pool.query(`SELECT d.department_name,COUNT(b.booking_id) total_bookings FROM Department d LEFT JOIN Laboratory l ON l.department_id=d.department_id LEFT JOIN Lab_Schedule s ON s.lab_id=l.lab_id LEFT JOIN Booking b ON b.schedule_id=s.schedule_id GROUP BY d.department_id,d.department_name`);success(res,rows);}catch(error){next(error);}});
 app.get('/api/reports/maintenance',auth,roles('ADMIN','FACULTY'),async(_req,res,next)=>{try{const [rows]=await pool.query(`SELECT maintenance_status,COUNT(*) total FROM Maintenance GROUP BY maintenance_status`);success(res,rows);}catch(error){next(error);}});
 app.get('/api/reports/export',auth,roles('ADMIN','FACULTY'),async(_req,res,next)=>{
-  try{const [rows]=await pool.query(`SELECT b.booking_id,u.name student_name,u.USN,l.lab_name,s.schedule_date,t.slot_name,b.booking_status,b.booked_at FROM Booking b JOIN \`User\` u ON u.user_id=b.user_id JOIN Lab_Schedule s ON s.schedule_id=b.schedule_id JOIN Laboratory l ON l.lab_id=s.lab_id JOIN Time_Slot t ON t.slot_id=s.slot_id`);
+  try{const [rows]=await pool.query(`SELECT b.booking_id,u.name student_name,u.USN,l.lab_name,
+    DATE_FORMAT(s.schedule_date,'%Y-%m-%d') schedule_date,t.slot_name,b.booking_status,
+    DATE_FORMAT(b.booked_at,'%Y-%m-%d %H:%i:%s') booked_at
+    FROM Booking b JOIN \`User\` u ON u.user_id=b.user_id JOIN Lab_Schedule s ON s.schedule_id=b.schedule_id JOIN Laboratory l ON l.lab_id=s.lab_id JOIN Time_Slot t ON t.slot_id=s.slot_id`);
     const headers=['booking_id','student_name','USN','lab_name','schedule_date','slot_name','booking_status','booked_at'];
     const csv=[headers.join(','),...rows.map(r=>headers.map(h=>`"${String(r[h]??'').replaceAll('"','""')}"`).join(','))].join('\n');
     res.setHeader('Content-Type','text/csv');res.setHeader('Content-Disposition','attachment; filename="labslot-bookings.csv"');res.send(csv);

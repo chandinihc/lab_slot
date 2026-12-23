@@ -138,9 +138,9 @@ function BookingTable({faculty=false,all=false}) {
   useEffect(()=>{load();},[load]);
   const decide=async(id,decision)=>{const remarks=window.prompt(`Remarks for ${decision.toLowerCase()}`)||'';try{await api(`/api/approvals/${id}`,{method:'PATCH',data:{decision,remarks}});load();}catch(e){setError(e.response?.data?.message||'Decision failed');}};
   const cancel=async id=>{if(!window.confirm('Cancel this booking?'))return;try{await api(`/api/bookings/${id}/cancel`,{method:'PATCH',data:{reason:'Cancelled by student'}});load();}catch(e){setError(e.response?.data?.message||'Cancellation failed');}};
-  return <><div className="page-heading"><div><h1>{faculty?'Pending approvals': 'My bookings'}</h1><p>{faculty?'Review and respond to student requests':'View and manage your booking requests'}</p></div></div>
+  return <><div className="page-heading"><div><h1>{faculty?'Pending approvals':all?'All bookings':'My bookings'}</h1><p>{faculty?'Review and respond to student requests':all?'View all laboratory bookings':'View and manage your booking requests'}</p></div></div>
     {error&&<div className="alert alert-danger">{error}</div>}
-    <div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr>{faculty?<><th>Student</th><th>USN</th><th>Lab</th><th>Session</th><th>Purpose</th><th>Action</th></>:<><th>Lab</th><th>Date</th><th>Session</th><th>Purpose</th><th>Status</th><th>Action</th></>}</tr></thead><tbody>{rows.map(r=><tr key={r.booking_id}>{faculty?<><td><strong>{r.name||r.student_name}</strong><small>{r.department_name}</small></td><td>{r.USN}</td><td>{r.lab_name}</td><td>{r.schedule_date} · {String(r.start_time).slice(0,5)}</td><td>{r.purpose_name}</td><td><button className="table-btn approve" onClick={()=>decide(r.booking_id,'APPROVED')}>Approve</button><button className="table-btn reject" onClick={()=>decide(r.booking_id,'REJECTED')}>Reject</button></td></>:<><td>{r.lab_name}<small>{r.location}</small></td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{r.purpose_name}</td><td><span className={`status ${r.booking_status.toLowerCase()}`}>{r.booking_status}</span></td><td>{['PENDING','APPROVED'].includes(r.booking_status)&&<button className="table-btn reject" onClick={()=>cancel(r.booking_id)}>Cancel</button>}</td></>}</tr>)}</tbody></table></div>:<EmptyState title={faculty?'No pending requests':'No bookings yet'} text={faculty?'All student requests have been reviewed.':'Submit a laboratory booking to get started.'}/>}</div>
+    <div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr>{faculty?<><th>Student</th><th>USN</th><th>Lab</th><th>Session</th><th>Purpose</th><th>Action</th></>:<><th>Lab</th><th>Date</th><th>Session</th><th>Purpose</th><th>Status</th>{!all&&<th>Action</th>}</>}</tr></thead><tbody>{rows.map(r=><tr key={r.booking_id}>{faculty?<><td><strong>{r.name||r.student_name}</strong><small>{r.department_name}</small></td><td>{r.USN}</td><td>{r.lab_name}</td><td>{r.schedule_date} · {String(r.start_time).slice(0,5)}</td><td>{r.purpose_name}</td><td><button className="table-btn approve" onClick={()=>decide(r.booking_id,'APPROVED')}>Approve</button><button className="table-btn reject" onClick={()=>decide(r.booking_id,'REJECTED')}>Reject</button></td></>:<><td>{r.lab_name}<small>{r.location}</small></td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{r.purpose_name}</td><td><span className={`status ${r.booking_status.toLowerCase()}`}>{r.booking_status}</span></td>{!all&&<td>{['PENDING','APPROVED'].includes(r.booking_status)&&<button className="table-btn reject" onClick={()=>cancel(r.booking_id)}>Cancel</button>}</td>}</>}</tr>)}</tbody></table></div>:<EmptyState title={faculty?'No pending requests':all?'No bookings found':'No bookings yet'} text={faculty?'All student requests have been reviewed.':all?'No laboratory bookings have been recorded.':'Submit a laboratory booking to get started.'}/>}</div>
   </>;
 }
 
@@ -234,14 +234,32 @@ function AdminList({kind}) {
 }
 
 function SchedulePage() {
-  const [rows,setRows]=useState([]);
-  useEffect(()=>{Promise.all([api('/api/schedules'),api('/api/labs'),api('/api/time-slots')]).then(([a])=>{setRows(a.data.data);});},[]);
+  const [rows,setRows]=useState([]),[slots,setSlots]=useState([]);
+  useEffect(()=>{Promise.all([api('/api/schedules'),api('/api/labs'),api('/api/time-slots')]).then(([scheduleResponse,,slotResponse])=>{setRows(scheduleResponse.data.data);setSlots(slotResponse.data.data);});},[]);
   const add=async()=>{const labId=window.prompt('Laboratory ID','1');const slotId=window.prompt('Time slot ID','1');const date=window.prompt('Date (YYYY-MM-DD)',new Date().toISOString().slice(0,10));if(labId&&slotId&&date)try{await api('/api/schedules',{method:'POST',data:{labId:Number(labId),slotId:Number(slotId),scheduleDate:date, scheduleStatus:'ACTIVE'}});window.location.reload();}catch(e){alert(e.response?.data?.message||'Unable to create schedule');}};
   const edit=async row=>{
     const status=window.prompt('Schedule status: ACTIVE or DISABLED',row.schedule_status);
     if(status)try{await api(`/api/schedules/${row.schedule_id}`,{method:'PUT',data:{labId:row.lab_id,slotId:row.slot_id,scheduleDate:typeof row.schedule_date==='string'?row.schedule_date.slice(0,10):row.schedule_date,scheduleStatus:status}});window.location.reload();}catch(e){alert(e.response?.data?.message||'Unable to update schedule');}
   };
-  return <><div className="page-heading"><div><h1>Schedule Management</h1><p>Plan laboratory sessions and time slots</p></div><button className="primary-btn" onClick={add}>Create schedule</button></div><div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr><th>Laboratory</th><th>Date</th><th>Time slot</th><th>Session time</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(r=><tr key={r.schedule_id}><td>{r.lab_name}</td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{String(r.start_time).slice(0,5)}–{String(r.end_time).slice(0,5)}</td><td><span className={`status ${r.schedule_status==='ACTIVE'?'approved':'cancelled'}`}>{r.schedule_status}</span></td><td><button className="table-btn approve" onClick={()=>edit(r)}>Edit</button></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
+  const addSlot=async()=>{
+    const slotName=window.prompt('Time slot name');
+    const startTime=window.prompt('Start time (HH:MM)');
+    const endTime=window.prompt('End time (HH:MM)');
+    if(slotName&&startTime&&endTime)try{
+      await api('/api/time-slots',{method:'POST',data:{slotName,startTime,endTime,description:''}});
+      window.location.reload();
+    }catch(e){alert(e.response?.data?.message||'Unable to create time slot');}
+  };
+  const editSlot=async slot=>{
+    const slotName=window.prompt('Time slot name',slot.slot_name);
+    const startTime=window.prompt('Start time (HH:MM)',String(slot.start_time).slice(0,5));
+    const endTime=window.prompt('End time (HH:MM)',String(slot.end_time).slice(0,5));
+    if(slotName&&startTime&&endTime)try{
+      await api(`/api/time-slots/${slot.slot_id}`,{method:'PUT',data:{slotName,startTime,endTime,description:slot.description||''}});
+      window.location.reload();
+    }catch(e){alert(e.response?.data?.message||'Unable to update time slot');}
+  };
+  return <><div className="page-heading"><div><h1>Schedule Management</h1><p>Plan laboratory sessions and time slots</p></div><button className="primary-btn" onClick={add}>Create schedule</button></div><div className="panel table-panel"><div className="panel-header"><div><h2>Laboratory schedules</h2><p>Active and disabled sessions</p></div></div>{rows.length?<div className="table-responsive"><table><thead><tr><th>Laboratory</th><th>Date</th><th>Time slot</th><th>Session time</th><th>Status</th><th>Action</th></tr></thead><tbody>{rows.map(r=><tr key={r.schedule_id}><td>{r.lab_name}</td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{String(r.start_time).slice(0,5)}–{String(r.end_time).slice(0,5)}</td><td><span className={`status ${r.schedule_status==='ACTIVE'?'approved':'cancelled'}`}>{r.schedule_status}</span></td><td><button className="table-btn approve" onClick={()=>edit(r)}>Edit</button></td></tr>)}</tbody></table></div>:<EmptyState/>}</div><div className="panel table-panel mt-3"><div className="panel-header"><div><h2>Time slots</h2><p>Reusable start and end times</p></div><button className="primary-btn" onClick={addSlot}>Create time slot</button></div>{slots.length?<div className="table-responsive"><table><thead><tr><th>Name</th><th>Start</th><th>End</th><th>Action</th></tr></thead><tbody>{slots.map(slot=><tr key={slot.slot_id}><td>{slot.slot_name}</td><td>{String(slot.start_time).slice(0,5)}</td><td>{String(slot.end_time).slice(0,5)}</td><td><button className="table-btn approve" onClick={()=>editSlot(slot)}>Edit</button></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
 }
 
 function Reports() {
@@ -260,14 +278,15 @@ function App() {
   if(!user)return <Login onLogin={u=>setUser(u)}/>;
   const menus={
     STUDENT:['Dashboard','Book Laboratory','My Bookings','Booking History','Profile'],
-    FACULTY:['Dashboard','Faculty Approvals','My Bookings','Approval History','Laboratory Management','Computer Management','Maintenance','Reports and Analytics','Profile'],
+    FACULTY:['Dashboard','Faculty Approvals','All Bookings','Approval History','Laboratory Management','Computer Management','Maintenance','Reports and Analytics','Profile'],
     ADMIN:['Dashboard','Laboratory Management','Computer Management','Schedule Management','Equipment Management','Maintenance','Reports and Analytics','User Management','Department Management','Profile']
   };
   const menuItems=menus[user.role]||menus.STUDENT;
   const render=()=>{
     if(page==='Dashboard')return <Dashboard role={user.role}/>;
     if(page==='Book Laboratory')return <BookLaboratory/>;
-    if(page==='My Bookings'||page==='Booking History')return <BookingTable all={user.role==='FACULTY'} />;
+    if(page==='My Bookings'||page==='Booking History')return <BookingTable />;
+    if(page==='All Bookings')return <BookingTable all />;
     if(page==='Approval History')return <ApprovalHistory/>;
     if(page==='Faculty Approvals')return <BookingTable faculty/>;
     if(page==='Laboratory Management')return <AdminList kind="labs"/>;

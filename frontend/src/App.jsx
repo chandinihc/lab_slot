@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import {
   LayoutDashboard, CalendarPlus, CalendarDays, History, FlaskConical, Monitor,
@@ -22,6 +22,8 @@ function api(path, options = {}) {
   const token = localStorage.getItem('labslot_token');
   return axios({ url: path, ...options, headers: { ...(options.headers || {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
 }
+
+const adminEndpoints={departments:'/api/departments',labs:'/api/labs',computers:'/api/computers',users:'/api/users',equipment:'/api/equipment',maintenance:'/api/maintenance'};
 
 function Login({ onLogin }) {
   const [mode,setMode]=useState('login');
@@ -107,7 +109,7 @@ function Dashboard({role}) {
 function BookLaboratory() {
   const [labs,setLabs]=useState([]),[schedules,setSchedules]=useState([]),[purposes,setPurposes]=useState([]);
   const [selected,setSelected]=useState(''),[schedule,setSchedule]=useState(''),[purpose,setPurpose]=useState('');
-  const [date,setDate]=useState(new Date().toISOString().slice(0,10)),[message,setMessage]=useState('');
+  const [date,setDate]=useState(()=>new Date().toISOString().slice(0,10)),[message,setMessage]=useState('');
   useEffect(()=>{Promise.all([api('/api/labs'),api('/api/booking-purposes')]).then(([l,p])=>{setLabs(l.data.data);setPurposes(p.data.data);}).catch(()=>setMessage('Unable to load booking resources'));},[]);
   useEffect(()=>{if(!selected)return;api(`/api/labs/${selected}/schedules?date=${date}`).then(r=>setSchedules(r.data.data)).catch(()=>setSchedules([]));},[selected,date]);
   const submit=async(e)=>{e.preventDefault();setMessage('');
@@ -129,8 +131,8 @@ function BookLaboratory() {
 
 function BookingTable({faculty=false}) {
   const [rows,setRows]=useState([]),[error,setError]=useState('');
-  const load=()=>api(faculty?'/api/approvals/pending':'/api/bookings/my').then(r=>setRows(r.data.data)).catch(e=>setError(e.response?.data?.message||'Unable to load bookings'));
-  useEffect(load,[]);
+  const load=useCallback(()=>api(faculty?'/api/approvals/pending':'/api/bookings/my').then(r=>setRows(r.data.data)).catch(e=>setError(e.response?.data?.message||'Unable to load bookings')),[faculty]);
+  useEffect(()=>{load();},[load]);
   const decide=async(id,decision)=>{const remarks=window.prompt(`Remarks for ${decision.toLowerCase()}`)||'';try{await api(`/api/approvals/${id}`,{method:'PATCH',data:{decision,remarks}});load();}catch(e){setError(e.response?.data?.message||'Decision failed');}};
   const cancel=async id=>{if(!window.confirm('Cancel this booking?'))return;try{await api(`/api/bookings/${id}/cancel`,{method:'PATCH',data:{reason:'Cancelled by student'}});load();}catch(e){setError(e.response?.data?.message||'Cancellation failed');}};
   return <><div className="page-heading"><div><h1>{faculty?'Pending approvals': 'My bookings'}</h1><p>{faculty?'Review and respond to student requests':'View and manage your booking requests'}</p></div></div>
@@ -141,8 +143,7 @@ function BookingTable({faculty=false}) {
 
 function AdminList({kind}) {
   const [rows,setRows]=useState([]),[notice,setNotice]=useState('');
-  const endpoints={departments:'/api/departments',labs:'/api/labs',computers:'/api/computers',users:'/api/users',equipment:'/api/equipment',maintenance:'/api/maintenance'};
-  useEffect(()=>{api(endpoints[kind]).then(r=>setRows(r.data.data)).catch(e=>setNotice(e.response?.data?.message||'Unable to load records'));},[kind]);
+  useEffect(()=>{api(adminEndpoints[kind]).then(r=>setRows(r.data.data)).catch(e=>setNotice(e.response?.data?.message||'Unable to load records'));},[kind]);
   const title=kind==='departments'?'Departments':kind==='labs'?'Laboratories':kind==='computers'?'Computers':kind==='users'?'Users':kind==='equipment'?'Equipment':'Maintenance';
   const add=async()=>{
     if(kind==='departments'){const name=window.prompt('Department name');const code=window.prompt('Department code');if(name&&code)try{await api('/api/departments',{method:'POST',data:{departmentName:name,departmentCode:code}});setNotice('Department created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
@@ -155,8 +156,8 @@ function AdminList({kind}) {
 }
 
 function SchedulePage() {
-  const [rows,setRows]=useState([]),[labs,setLabs]=useState([]),[slots,setSlots]=useState([]);
-  useEffect(()=>{Promise.all([api('/api/schedules'),api('/api/labs'),api('/api/time-slots')]).then(([a,b,c])=>{setRows(a.data.data);setLabs(b.data.data);setSlots(c.data.data);});},[]);
+  const [rows,setRows]=useState([]);
+  useEffect(()=>{Promise.all([api('/api/schedules'),api('/api/labs'),api('/api/time-slots')]).then(([a])=>{setRows(a.data.data);});},[]);
   const add=async()=>{const labId=window.prompt('Laboratory ID','1');const slotId=window.prompt('Time slot ID','1');const date=window.prompt('Date (YYYY-MM-DD)',new Date().toISOString().slice(0,10));if(labId&&slotId&&date)try{await api('/api/schedules',{method:'POST',data:{labId:Number(labId),slotId:Number(slotId),scheduleDate:date, scheduleStatus:'ACTIVE'}});window.location.reload();}catch(e){alert(e.response?.data?.message||'Unable to create schedule');}};
   return <><div className="page-heading"><div><h1>Schedule Management</h1><p>Plan laboratory sessions and time slots</p></div><button className="primary-btn" onClick={add}>Create schedule</button></div><div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr><th>Laboratory</th><th>Date</th><th>Time slot</th><th>Session time</th><th>Status</th></tr></thead><tbody>{rows.map(r=><tr key={r.schedule_id}><td>{r.lab_name}</td><td>{r.schedule_date}</td><td>{r.slot_name}</td><td>{String(r.start_time).slice(0,5)}–{String(r.end_time).slice(0,5)}</td><td><span className={`status ${r.schedule_status==='ACTIVE'?'approved':'cancelled'}`}>{r.schedule_status}</span></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
 }
@@ -172,7 +173,7 @@ function App() {
   const [user,setUser]=useState(()=>{try{return JSON.parse(localStorage.getItem('labslot_user'))}catch{return null}});
   const [page,setPage]=useState('Dashboard'),[mobile,setMobile]=useState(false);
   useEffect(()=>{if(user)localStorage.setItem('labslot_user',JSON.stringify(user));},[user]);
-  useEffect(()=>{if(localStorage.getItem('labslot_token')&&!user)api('/api/auth/profile').then(r=>setUser(r.data.data)).catch(()=>{localStorage.removeItem('labslot_token');});},[]);
+  useEffect(()=>{if(localStorage.getItem('labslot_token')&&!user)api('/api/auth/profile').then(r=>setUser(r.data.data)).catch(()=>{localStorage.removeItem('labslot_token');});},[user]);
   const logout=()=>{localStorage.removeItem('labslot_token');localStorage.removeItem('labslot_user');setUser(null);};
   if(!user)return <Login onLogin={u=>setUser(u)}/>;
   const menus={

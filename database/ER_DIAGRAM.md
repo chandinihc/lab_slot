@@ -1,5 +1,7 @@
 # LabSlot ER Diagram
 
+For the complete verified entity, relationship and cardinality specification, see [ER_DIAGRAM_SPECIFICATION.md](../ER_DIAGRAM_SPECIFICATION.md).
+
 ```mermaid
 erDiagram
   Department ||--o{ User : contains

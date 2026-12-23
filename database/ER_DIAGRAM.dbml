@@ -1,0 +1,132 @@
+Table Department {
+  department_id int [pk, increment]
+  department_name varchar [not null, unique]
+  department_code varchar [not null, unique]
+  description text
+  created_at timestamp [not null]
+}
+
+Table User {
+  user_id int [pk, increment]
+  name varchar [not null]
+  email varchar [not null, unique]
+  password_hash varchar [not null]
+  role varchar [not null, note: 'STUDENT, FACULTY or ADMIN']
+  USN varchar [unique]
+  staff_code varchar [unique]
+  department_id int [null, ref: > Department.department_id]
+  phone varchar
+  account_status varchar [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+}
+
+Table Laboratory {
+  lab_id int [pk, increment]
+  lab_name varchar [not null]
+  lab_code varchar [not null, unique]
+  location varchar [not null]
+  capacity int [not null]
+  description text
+  department_id int [not null, ref: > Department.department_id]
+  status varchar [not null]
+  created_at timestamp [not null]
+}
+
+Table Computer {
+  computer_id int [pk, increment]
+  lab_id int [not null, ref: > Laboratory.lab_id]
+  asset_tag varchar [not null, unique]
+  computer_number varchar [not null]
+  specifications text
+  operating_system varchar
+  status varchar [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    (lab_id, computer_number) [unique]
+  }
+}
+
+Table Time_Slot {
+  slot_id int [pk, increment]
+  slot_name varchar [not null]
+  start_time time [not null]
+  end_time time [not null]
+  description varchar
+}
+
+Table Lab_Schedule {
+  schedule_id int [pk, increment]
+  lab_id int [not null, ref: > Laboratory.lab_id]
+  slot_id int [not null, ref: > Time_Slot.slot_id]
+  schedule_date date [not null]
+  schedule_status varchar [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    (lab_id, schedule_date, slot_id) [unique]
+  }
+}
+
+Table Booking_Purpose {
+  purpose_id int [pk, increment]
+  purpose_name varchar [not null, unique]
+  description text
+}
+
+Table Booking {
+  booking_id int [pk, increment]
+  user_id int [not null, ref: > User.user_id]
+  schedule_id int [not null, ref: > Lab_Schedule.schedule_id]
+  purpose_id int [not null, ref: > Booking_Purpose.purpose_id]
+  booking_status varchar [not null]
+  booked_at timestamp [not null]
+  cancellation_reason varchar
+  updated_at timestamp [not null]
+
+  indexes {
+    (user_id, schedule_id, booking_status) [unique]
+  }
+}
+
+Table Booking_Approval {
+  approval_id int [pk, increment]
+  booking_id int [not null, unique, ref: > Booking.booking_id]
+  faculty_id int [not null, ref: > User.user_id]
+  decision varchar [not null]
+  remarks varchar
+  reviewed_at timestamp [not null]
+}
+
+Table Equipment {
+  equipment_id int [pk, increment]
+  equipment_name varchar [not null]
+  category varchar [not null]
+  description text
+  created_at timestamp [not null]
+}
+
+Table Lab_Equipment {
+  lab_equipment_id int [pk, increment]
+  lab_id int [not null, ref: > Laboratory.lab_id]
+  equipment_id int [not null, ref: > Equipment.equipment_id]
+  quantity int [not null]
+  equipment_condition varchar [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    (lab_id, equipment_id) [unique]
+  }
+}
+
+Table Maintenance {
+  maintenance_id int [pk, increment]
+  computer_id int [not null, ref: > Computer.computer_id]
+  reported_by int [not null, ref: > User.user_id]
+  issue_description text [not null]
+  reported_date date [not null]
+  resolved_date date
+  maintenance_status varchar [not null]
+  remarks text
+}

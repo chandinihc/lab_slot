@@ -400,7 +400,7 @@ app.use((req,res)=>failure(res,'Endpoint not found',404));
 app.use((error,_req,res,_next)=>{
   console.error(error);
   const databaseMessages = {
-    ER_DUP_ENTRY: ['Duplicate value conflicts with an existing record', 409],
+    ER_DUP_ENTRY: [error.sqlMessage || 'Duplicate value conflicts with an existing record', 409],
     ER_NO_REFERENCED_ROW_2: ['Referenced record does not exist', 409],
     ER_ROW_IS_REFERENCED_2: ['Record is still referenced and cannot be deleted', 409],
     ER_CHECK_CONSTRAINT_VIOLATED: ['A database check constraint was violated', 422],

@@ -11,7 +11,10 @@ import { pool } from './db.js';
 dotenv.config();
 
 const app = express();
-app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173' }));
+app.use(cors({
+  origin: process.env.CORS_ORIGIN ||
+    (process.env.VERCEL ? true : 'http://localhost:5173')
+}));
 app.use(express.json({ limit: '1mb' }));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -400,5 +403,9 @@ app.use((error,_req,res,_next)=>{
   failure(res, code===409 ? 'Database constraint conflict' : 'Internal server error',code);
 });
 
-const port=process.env.PORT||5000;
-app.listen(port,()=>console.log(`LabSlot API listening on http://localhost:${port}`));
+export default app;
+
+if (!process.env.VERCEL) {
+  const port = process.env.PORT || 5000;
+  app.listen(port, () => console.log(`LabSlot API listening on http://localhost:${port}`));
+}

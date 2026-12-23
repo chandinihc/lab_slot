@@ -8,7 +8,7 @@ import {
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import './App.css';
 
-axios.defaults.baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+axios.defaults.baseURL = import.meta.env.VITE_API_URL || '';
 
 const icons = {
   Dashboard: LayoutDashboard, 'Book Laboratory': CalendarPlus, 'My Bookings': CalendarDays,

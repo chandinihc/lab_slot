@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { body, validationResult } from 'express-validator';
@@ -11,6 +13,9 @@ dotenv.config();
 const app = express();
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173' }));
 app.use(express.json({ limit: '1mb' }));
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 
 const success = (res, data, status = 200) => res.status(status).json({ success: true, data });
 const failure = (res, message, status = 400, details) =>
@@ -378,6 +383,14 @@ app.get('/api/reports/export',auth,roles('ADMIN','FACULTY'),async(_req,res,next)
     const csv=[headers.join(','),...rows.map(r=>headers.map(h=>`"${String(r[h]??'').replaceAll('"','""')}"`).join(','))].join('\n');
     res.setHeader('Content-Type','text/csv');res.setHeader('Content-Disposition','attachment; filename="labslot-bookings.csv"');res.send(csv);
   }catch(error){next(error);}
+});
+
+app.use(express.static(frontendDist));
+app.get('/{*splat}', (req, res, next) => {
+  if (req.path.startsWith('/api/')) return next();
+  res.sendFile(path.join(frontendDist, 'index.html'), error => {
+    if (error) next(error);
+  });
 });
 
 app.use((req,res)=>failure(res,'Endpoint not found',404));

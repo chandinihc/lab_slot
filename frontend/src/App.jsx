@@ -177,8 +177,27 @@ function AdminList({kind}) {
       if(status)try{await api(`/api/maintenance/${row.maintenance_id}`,{method:'PUT',data:{status,remarks:row.remarks||''}});setNotice('Maintenance updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
     }
   };
+  const remove=async row=>{
+    if(!window.confirm(`Delete this ${kind==='departments'?'department':'laboratory'}?`))return;
+    try{
+      const endpoint=kind==='departments'?`/api/departments/${row.department_id}`:`/api/labs/${row.lab_id}`;
+      await api(endpoint,{method:'DELETE'});
+      setNotice(kind==='departments'?'Department deleted':'Laboratory deleted');
+      window.location.reload();
+    }catch(e){setNotice(e.response?.data?.message||'Delete failed');}
+  };
+  const assignEquipment=async()=>{
+    const labId=window.prompt('Laboratory ID','1');
+    const equipmentId=window.prompt('Equipment ID','1');
+    const quantity=window.prompt('Quantity','1');
+    if(labId&&equipmentId&&quantity)try{
+      await api('/api/lab-equipment',{method:'POST',data:{labId:Number(labId),equipmentId:Number(equipmentId),quantity:Number(quantity),condition:'GOOD'}});
+      setNotice('Equipment assigned');
+      window.location.reload();
+    }catch(e){setNotice(e.response?.data?.message||'Assignment failed');}
+  };
   const filtered=rows.filter(r=>visibleFields.some(f=>String(r[f]??'').toLowerCase().includes(search.toLowerCase())));
-  return <><div className="page-heading"><div><h1>{title}</h1><p>Search and manage college resources</p></div>{['departments','labs','computers','equipment','maintenance'].includes(kind)&&<button className="primary-btn" onClick={add}>{kind==='equipment'?'Add equipment':'Add new'}</button>}</div>{notice&&<div className="alert alert-info">{notice}</div>}<div className="panel table-panel"><div className="table-search"><input className="form-control" placeholder={`Search ${title.toLowerCase()}`} value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?<div className="table-responsive"><table><thead><tr>{visibleFields.map(f=><th key={f}>{f.replaceAll('_',' ')}</th>)}<th>Action</th></tr></thead><tbody>{filtered.map((r,i)=><tr key={i}>{visibleFields.map(f=><td key={f}>{r[f]??'—'}</td>)}<td><button className="table-btn approve" onClick={()=>edit(r)}>{kind==='users'||kind==='computers'||kind==='maintenance'?'Update':'Edit'}</button></td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
+  return <><div className="page-heading"><div><h1>{title}</h1><p>Search and manage college resources</p></div><div className="d-flex gap-2">{kind==='equipment'&&<button className="primary-btn" onClick={assignEquipment}>Assign equipment</button>}{['departments','labs','computers','equipment','maintenance'].includes(kind)&&<button className="primary-btn" onClick={add}>{kind==='equipment'?'Add equipment':'Add new'}</button>}</div></div>{notice&&<div className="alert alert-info">{notice}</div>}<div className="panel table-panel"><div className="table-search"><input className="form-control" placeholder={`Search ${title.toLowerCase()}`} value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?<div className="table-responsive"><table><thead><tr>{visibleFields.map(f=><th key={f}>{f.replaceAll('_',' ')}</th>)}<th>Action</th></tr></thead><tbody>{filtered.map((r,i)=><tr key={i}>{visibleFields.map(f=><td key={f}>{r[f]??'—'}</td>)}<td><button className="table-btn approve" onClick={()=>edit(r)}>{kind==='users'||kind==='computers'||kind==='maintenance'?'Update':'Edit'}</button>{['departments','labs'].includes(kind)&&<button className="table-btn reject" onClick={()=>remove(r)}>Delete</button>}</td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
 }
 
 function SchedulePage() {

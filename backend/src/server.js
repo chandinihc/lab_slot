@@ -399,8 +399,18 @@ app.get('/{*splat}', (req, res, next) => {
 app.use((req,res)=>failure(res,'Endpoint not found',404));
 app.use((error,_req,res,_next)=>{
   console.error(error);
-  const code=error.code?.startsWith('ER_')?409:500;
-  failure(res, code===409 ? 'Database constraint conflict' : 'Internal server error',code);
+  const databaseMessages = {
+    ER_DUP_ENTRY: ['Duplicate value conflicts with an existing record', 409],
+    ER_NO_REFERENCED_ROW_2: ['Referenced record does not exist', 409],
+    ER_ROW_IS_REFERENCED_2: ['Record is still referenced and cannot be deleted', 409],
+    ER_CHECK_CONSTRAINT_VIOLATED: ['A database check constraint was violated', 422],
+    ER_BAD_NULL_ERROR: ['A required database value is missing', 422],
+    ER_DATA_TOO_LONG: ['A provided value is too long', 422],
+    ER_SIGNAL_EXCEPTION: [error.sqlMessage || 'Database constraint conflict', 409]
+  };
+  const [message, status] = databaseMessages[error.code] ||
+    (error.code?.startsWith('ER_') ? ['Database constraint conflict', 409] : ['Internal server error', 500]);
+  failure(res, message, status);
 });
 
 export default app;

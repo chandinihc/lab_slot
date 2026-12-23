@@ -101,7 +101,8 @@ app.post('/api/auth/login',
 
 function publicUser(u) {
   return { user_id: u.user_id, name: u.name, email: u.email, role: u.role, USN: u.USN,
-    staff_code: u.staff_code, department_id: u.department_id, phone: u.phone, account_status: u.account_status };
+    staff_code: u.staff_code, department_id: u.department_id, department_name: u.department_name || null,
+    phone: u.phone, account_status: u.account_status };
 }
 
 app.get('/api/auth/profile', auth, async (req, res, next) => {

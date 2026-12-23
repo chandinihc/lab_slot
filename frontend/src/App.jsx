@@ -144,18 +144,36 @@ function BookingTable({faculty=false,all=false}) {
   </>;
 }
 
+function ApprovalHistory() {
+  const [rows,setRows]=useState([]),[error,setError]=useState('');
+  useEffect(()=>{api('/api/approvals/history').then(r=>setRows(r.data.data)).catch(e=>setError(e.response?.data?.message||'Unable to load approval history'));},[]);
+  return <><div className="page-heading"><div><h1>Approval history</h1><p>Review decisions and remarks</p></div></div>{error&&<div className="alert alert-danger">{error}</div>}<div className="panel table-panel">{rows.length?<div className="table-responsive"><table><thead><tr><th>Booking</th><th>Student</th><th>Decision</th><th>Remarks</th><th>Faculty</th><th>Reviewed</th></tr></thead><tbody>{rows.map(r=><tr key={r.approval_id}><td>#{r.booking_id}</td><td>{r.student_name}</td><td><span className={`status ${r.decision==='APPROVED'?'approved':'cancelled'}`}>{r.decision}</span></td><td>{r.remarks||'—'}</td><td>{r.faculty_name}</td><td>{r.reviewed_at}</td></tr>)}</tbody></table></div>:<EmptyState title="No approval history" text="No decisions have been recorded yet."/>}</div></>;
+}
+
 function AdminList({kind}) {
   const [rows,setRows]=useState([]),[notice,setNotice]=useState(''),[search,setSearch]=useState('');
   useEffect(()=>{api(adminEndpoints[kind]).then(r=>setRows(r.data.data)).catch(e=>setNotice(e.response?.data?.message||'Unable to load records'));},[kind]);
   const title=kind==='departments'?'Departments':kind==='labs'?'Laboratories':kind==='computers'?'Computers':kind==='users'?'Users':kind==='equipment'?'Equipment':'Maintenance';
   const add=async()=>{
     if(kind==='departments'){const name=window.prompt('Department name');const code=window.prompt('Department code');if(name&&code)try{await api('/api/departments',{method:'POST',data:{departmentName:name,departmentCode:code}});setNotice('Department created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
-    else if(kind==='labs'){const name=window.prompt('Laboratory name');const code=window.prompt('Laboratory code');const location=window.prompt('Location');const capacity=window.prompt('Capacity','30');if(name&&code&&location&&capacity)try{await api('/api/labs',{method:'POST',data:{labName:name,labCode:code,location,capacity:Number(capacity),departmentId:1,status:'ACTIVE'}});setNotice('Laboratory created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
+    else if(kind==='labs'){const name=window.prompt('Laboratory name');const code=window.prompt('Laboratory code');const location=window.prompt('Location');const capacity=window.prompt('Capacity','30');const departmentId=window.prompt('Department ID','1');if(name&&code&&location&&capacity&&departmentId)try{await api('/api/labs',{method:'POST',data:{labName:name,labCode:code,location,capacity:Number(capacity),departmentId:Number(departmentId),status:'ACTIVE'}});setNotice('Laboratory created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
     else if(kind==='equipment'){const name=window.prompt('Equipment name');const category=window.prompt('Category','Networking');if(name&&category)try{await api('/api/equipment',{method:'POST',data:{equipmentName:name,category}});setNotice('Equipment created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
     else if(kind==='computers'){const labId=window.prompt('Laboratory ID','1');const asset=window.prompt('Asset tag');const number=window.prompt('Computer number');if(labId&&asset&&number)try{await api('/api/computers',{method:'POST',data:{labId:Number(labId),assetTag:asset,computerNumber:number,status:'AVAILABLE'}});setNotice('Computer created');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Create failed');}}
     else if(kind==='maintenance'){const computerId=window.prompt('Computer ID','1');const issue=window.prompt('Problem description');if(computerId&&issue)try{await api('/api/maintenance',{method:'POST',data:{computerId:Number(computerId),issueDescription:issue,status:'REPORTED'}});setNotice('Maintenance reported');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Report failed');}}
+    else if(kind==='users'){
+      const name=window.prompt('Faculty name');
+      const email=window.prompt('Faculty email');
+      const password=window.prompt('Temporary password','LabSlot@123');
+      const staffCode=window.prompt('Staff code');
+      const departmentId=window.prompt('Department ID','1');
+      if(name&&email&&password&&staffCode&&departmentId)try{
+        await api('/api/users/faculty',{method:'POST',data:{name,email,password,staffCode,departmentId:Number(departmentId)}});
+        setNotice('Faculty account created');
+        window.location.reload();
+      }catch(e){setNotice(e.response?.data?.message||'Faculty creation failed');}
+    }
   };
-  const visibleFields=kind==='departments'?['department_name','department_code']:kind==='labs'?['lab_name','lab_code','location','capacity','status']:kind==='computers'?['asset_tag','computer_number','lab_name','operating_system','status']:kind==='users'?['name','email','role','department_name','account_status']:kind==='equipment'?['equipment_name','category','description']:['issue_description','maintenance_status','reported_date','lab_name','asset_tag'];
+  const visibleFields=kind==='departments'?['department_name','department_code']:kind==='labs'?['lab_name','lab_code','location','capacity','status']:kind==='computers'?['asset_tag','computer_number','lab_name','operating_system','status']:kind==='users'?['name','email','role','USN','staff_code','department_name','account_status']:kind==='equipment'?['equipment_name','category','description']:['issue_description','maintenance_status','reported_date','lab_name','asset_tag'];
   const edit=async(row)=>{
     if(kind==='departments'){
       const name=window.prompt('Department name',row.department_name);const code=window.prompt('Department code',row.department_code);
@@ -168,7 +186,13 @@ function AdminList({kind}) {
       if(status)try{await api(`/api/computers/${row.computer_id}/status`,{method:'PATCH',data:{status}});setNotice('Computer status updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
     }else if(kind==='users'){
       const status=window.prompt('Account status: ACTIVE or INACTIVE',row.account_status);
-      if(status)try{await api(`/api/users/${row.user_id}/status`,{method:'PATCH',data:{accountStatus:status}});setNotice('Account status updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
+      const departmentId=window.prompt('Department ID',String(row.department_id||''));
+      if(status)try{
+        await api(`/api/users/${row.user_id}`,{method:'PUT',data:{name:row.name,email:row.email,phone:row.phone||'',departmentId:departmentId?Number(departmentId):null}});
+        await api(`/api/users/${row.user_id}/status`,{method:'PATCH',data:{accountStatus:status}});
+        setNotice('User account updated');
+        window.location.reload();
+      }catch(e){setNotice(e.response?.data?.message||'Update failed');}
     }else if(kind==='equipment'){
       const name=window.prompt('Equipment name',row.equipment_name);const category=window.prompt('Category',row.category);
       if(name&&category)try{await api(`/api/equipment/${row.equipment_id}`,{method:'PUT',data:{equipmentName:name,category,description:row.description||''}});setNotice('Equipment updated');window.location.reload();}catch(e){setNotice(e.response?.data?.message||'Update failed');}
@@ -197,7 +221,16 @@ function AdminList({kind}) {
     }catch(e){setNotice(e.response?.data?.message||'Assignment failed');}
   };
   const filtered=rows.filter(r=>visibleFields.some(f=>String(r[f]??'').toLowerCase().includes(search.toLowerCase())));
-  return <><div className="page-heading"><div><h1>{title}</h1><p>Search and manage college resources</p></div><div className="d-flex gap-2">{kind==='equipment'&&<button className="primary-btn" onClick={assignEquipment}>Assign equipment</button>}{['departments','labs','computers','equipment','maintenance'].includes(kind)&&<button className="primary-btn" onClick={add}>{kind==='equipment'?'Add equipment':'Add new'}</button>}</div></div>{notice&&<div className="alert alert-info">{notice}</div>}<div className="panel table-panel"><div className="table-search"><input className="form-control" placeholder={`Search ${title.toLowerCase()}`} value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?<div className="table-responsive"><table><thead><tr>{visibleFields.map(f=><th key={f}>{f.replaceAll('_',' ')}</th>)}<th>Action</th></tr></thead><tbody>{filtered.map((r,i)=><tr key={i}>{visibleFields.map(f=><td key={f}>{r[f]??'—'}</td>)}<td><button className="table-btn approve" onClick={()=>edit(r)}>{kind==='users'||kind==='computers'||kind==='maintenance'?'Update':'Edit'}</button>{['departments','labs'].includes(kind)&&<button className="table-btn reject" onClick={()=>remove(r)}>Delete</button>}</td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
+  const formatCell=(kindField,value)=>{
+    if(kind==='users'&&kindField==='department_name')return value||'Not assigned';
+    if(kind==='users'&&kindField==='USN')return value||'—';
+    if(kind==='users'&&kindField==='staff_code')return value||'—';
+    if(kind==='users'&&kindField==='account_status')return <span className={`status ${value==='ACTIVE'?'approved':'cancelled'}`}>{value}</span>;
+    if(kind==='users'&&kindField==='role')return <span className="role-badge">{value}</span>;
+    if(['labs','computers','maintenance','schedules'].includes(kind)&&kindField==='status')return <span className={`status ${value==='ACTIVE'||value==='AVAILABLE'?'approved':'cancelled'}`}>{value}</span>;
+    return value??'—';
+  };
+  return <><div className="page-heading"><div><h1>{title}</h1><p>{kind==='users'?'Manage account access and faculty/staff assignments':'Search and manage college resources'}</p></div><div className="d-flex gap-2">{kind==='equipment'&&<button className="primary-btn" onClick={assignEquipment}>Assign equipment</button>}{['departments','labs','computers','equipment','maintenance','users'].includes(kind)&&<button className="primary-btn" onClick={add}>{kind==='equipment'?'Add equipment':kind==='users'?'Create faculty':'Add new'}</button>}</div></div>{notice&&<div className="alert alert-info">{notice}</div>}<div className="panel table-panel"><div className="table-search"><input className="form-control" placeholder={`Search ${title.toLowerCase()}`} value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?<div className="table-responsive"><table><thead><tr>{visibleFields.map(f=><th key={f}>{f==='account_status'?'Account status':f==='USN'?'USN':f==='staff_code'?'Staff code':f.replaceAll('_',' ')}</th>)}<th>Action</th></tr></thead><tbody>{filtered.map((r,i)=><tr key={i}>{visibleFields.map(f=><td key={f}>{formatCell(f,r[f])}</td>)}<td><button className="table-btn approve" onClick={()=>edit(r)}>{kind==='users'||kind==='computers'||kind==='maintenance'?'Update':'Edit'}</button>{['departments','labs'].includes(kind)&&<button className="table-btn reject" onClick={()=>remove(r)}>Delete</button>}</td></tr>)}</tbody></table></div>:<EmptyState/>}</div></>;
 }
 
 function SchedulePage() {
@@ -235,7 +268,7 @@ function App() {
     if(page==='Dashboard')return <Dashboard role={user.role}/>;
     if(page==='Book Laboratory')return <BookLaboratory/>;
     if(page==='My Bookings'||page==='Booking History')return <BookingTable all={user.role==='FACULTY'} />;
-    if(page==='Approval History')return <BookingTable all/>;
+    if(page==='Approval History')return <ApprovalHistory/>;
     if(page==='Faculty Approvals')return <BookingTable faculty/>;
     if(page==='Laboratory Management')return <AdminList kind="labs"/>;
     if(page==='Computer Management')return <AdminList kind="computers"/>;
